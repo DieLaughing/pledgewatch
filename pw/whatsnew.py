@@ -3,6 +3,13 @@ Add an entry here with each user-facing release; the header shows a dot until a 
 import html
 
 ENTRIES = [
+    ("2026-11-27", [
+        "Bot: when RSI changes a big part of the store at once, like a sale ending, you get one Store lineup changed "
+        "post listing what came and went instead of an alert for every ship. If you watch one of those ships, you "
+        "still get your own ping.",
+        "Fixed: when the 10-Year editions left the store, the bot took the shorter store for an outage and paused "
+        "alerts. It now trusts a smaller store once it looks the same a few checks in a row.",
+    ]),
     ("2026-11-18", [
         "Fixed weapons on about 20 ships where the wiki's summary counted turret guns as the pilot's. The Tiburon's "
         "pilot now has its S10 laser beam and the four C-07T cannons sit in remote turrets. Pilot firepower is lower "

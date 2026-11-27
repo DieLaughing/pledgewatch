@@ -142,3 +142,34 @@ def test_module_pack_lists_its_modules():
     fields = message(_ev("new", item), 1)["embeds"][0]["fields"]
     assert {"name": "Modules", "value": "Refinery, Med Bay", "inline": True} in fields
     assert "modules" not in _ev("new", {**item, "extras": []})
+
+
+def test_lineup_swap_posts_one_summary_and_pings_only_watchers(tmp_path):
+    from pw.watcher import lineup
+    db = two_servers(tmp_path)
+    cmd.watch(db, "discord", "u1", "carrack", guild="home")
+    gone = [{**IDRIS, "kind": "gone", "id": str(i), "name": f"Ship {i} - 10 Year"} for i in range(40)]
+    carrack = {**IDRIS, "kind": "back", "id": "c", "name": "Carrack"}
+    events = gone + [carrack]
+    store_db.save(db, {}, [lineup(events)] + [{**e, "bulk": True} for e in events], now=1000)
+    app = FakeApp("discord")
+    flush(db, [app], now=1010)
+    home = [m for c, m in app.sent if c == "c-home"]
+    other = [m for c, m in app.sent if c == "c-other"]
+    assert len(other) == 1 and len(home) == 2  # the summary, plus the Carrack for its watcher
+    summary = other[0]["embeds"][0]
+    assert summary["title"] == "Store lineup changed" and "content" not in other[0]
+    assert [f["name"] for f in summary["fields"]] == ["Back in store (1)", "Left the store (40)"]
+    assert home[1]["content"] == "<@u1>" and home[1]["embeds"][0]["title"] == "Carrack"  # no role ping
+    app.sent.clear()
+    flush(db, [app], now=1020)
+    assert app.sent == []  # nothing goes out twice
+
+
+def test_lineup_names_fit_discord():
+    from pw.post import _lineup_message
+    groups = {"gone": [f"A very long ship name number {i} - 10 Year" for i in range(300)],
+              "new": [f"Ship {i}" for i in range(80)]}
+    e = _lineup_message({"groups": groups}, 1, "Store lineup changed", 0)["embeds"][0]
+    assert all(len(f["value"]) <= 1024 for f in e["fields"]) and "more" in e["fields"][1]["value"]
+    assert sum(len(f["name"]) + len(f["value"]) for f in e["fields"]) + len(e["description"]) < 6000

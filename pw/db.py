@@ -1,4 +1,5 @@
 """SQLite storage: what's in the store, and every change we've seen (the change log the site and bots read)."""
+import hashlib
 import json
 import sqlite3
 import time
@@ -132,6 +133,15 @@ def set_state(db, key, value):
     with db:
         db.execute("INSERT INTO state (key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                    (key, json.dumps(value)))
+
+
+def same_again(db, key, ids):
+    """How many checks in a row have come back with exactly these ids under `key` (1 the first time)."""
+    digest = hashlib.sha1(",".join(sorted(map(str, ids))).encode()).hexdigest()
+    prev = get_state(db, key) or {}
+    n = prev.get("n", 0) + 1 if prev.get("digest") == digest else 1
+    set_state(db, key, {"digest": digest, "n": n})
+    return n
 
 
 def add_event(db, kind, data, now=None):

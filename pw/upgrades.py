@@ -22,6 +22,9 @@ API = BASE + "/pledge-store/api/upgrade/graphql"
 PAGE = BASE + "/en/account/pledges"  # My Hangar: RSI's Ship Upgrade tool opens from here (logged in)
 # If a check finds far fewer upgrade editions than we have listed, treat it as a bad read.
 MIN_SHARE = 0.5
+# ...unless the same shorter list comes back this many checks in a row (a sale ending); never below MIN_UPGRADES.
+SAME_READS_TO_TRUST = 3
+MIN_UPGRADES = 30
 MAP_EVERY = 3 * 3600  # seconds between planner map runs
 MAP_PAUSE = 0.5  # seconds between ships, so a run is a slow trickle (about 3 minutes for 240 ships)
 MAP_RETRY = 1800  # after a failed run
@@ -94,8 +97,13 @@ def check(db, ships=None, costs=None, now=None):
     listed = sum(1 for r in known.values() if r["listed"])
     seen = {k["id"]: (s, k) for s in ships for k in s["skus"] if buyable(k["title"])}
     if listed and len(seen) < listed * MIN_SHARE:
-        log.warning("upgrade store returned %d upgrades, expected about %d; skipped", len(seen), listed)
-        return []
+        # Same rule as the ship check: a shorter list that comes back the same a few times running is real.
+        if len(seen) < MIN_UPGRADES or store_db.same_again(db, "short_upgrades", seen) < SAME_READS_TO_TRUST:
+            log.warning("upgrade store returned %d upgrades, expected about %d; skipped", len(seen), listed)
+            return []
+        log.info("upgrade store shrank from %d to %d and stayed that way: taking it as real", listed, len(seen))
+    else:
+        store_db.set_state(db, "short_upgrades", None)
 
     events = []
     for sku, (s, k) in seen.items():

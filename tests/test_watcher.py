@@ -112,3 +112,37 @@ def test_modules_failing_never_fails_the_ship_check(tmp_path, monkeypatch):
     watcher.check(db, now=400)  # the ship check still counts, and the last good module list stays
     assert store_db.get_state(db, "last_ok") == 400 and store_db.get_state(db, "fails") == 0
     assert db.execute("SELECT COUNT(*) FROM modules").fetchone()[0] == 1
+
+
+def big(n, start=100, suffix=""):
+    return [ship(str(start + i), f"Ship {start + i}{suffix}") for i in range(n)]
+
+
+def test_a_shorter_store_that_stays_short_is_real(tmp_path):
+    from pw.watcher import BULK, SAME_READS_TO_TRUST
+    base, sale = big(30), big(70, start=500, suffix=" - 10 Year")
+    db = fresh(tmp_path, base + sale)
+    for i in range(SAME_READS_TO_TRUST - 1):  # looks like a bad read at first
+        assert check(db, base, now=10 + i) == []
+    assert store_db.get_state(db, "fails") == SAME_READS_TO_TRUST - 1
+    check(db, base, now=20)  # the same again: taken as real (first miss)
+    events = check(db, base, now=21)  # second miss: they've left
+    assert store_db.get_state(db, "fails") == 0
+    assert len(events) == 71 > BULK and events[0]["kind"] == "lineup"
+    assert len(events[0]["groups"]["gone"]) == 70 and all(e["bulk"] for e in events[1:])
+    assert sum(s["listed"] for s in store_db.known(db).values()) == 30
+
+
+def test_a_short_store_that_keeps_changing_or_is_tiny_is_not_trusted(tmp_path):
+    from pw.watcher import MIN_SHIPS
+    db = fresh(tmp_path, big(100))
+    for i in range(6):
+        check(db, big(30, start=100 + i), now=10 + i)  # a different short list each time
+        check(db, big(MIN_SHIPS - 1), now=50 + i)  # the same list, but too short to believe
+    assert all(s["listed"] for s in store_db.known(db).values())
+
+
+def test_a_few_changes_are_still_one_alert_each(tmp_path):
+    db = fresh(tmp_path)
+    events = check(db, BASE + [ship("9", "Idris-P"), ship("10", "Polaris")], now=2)
+    assert kinds(events) == [("new", "Idris-P"), ("new", "Polaris")] and not any(e.get("bulk") for e in events)

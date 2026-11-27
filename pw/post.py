@@ -30,6 +30,7 @@ KINDS = {
     "status":     ("Flight status changed", 0x5B8DEF, False),
     "loaners":    ("Loaners changed",       0x5B8DEF, False),
     "upgrade":    ("Upgrade in store",      0x3ECF8E, False),
+    "lineup":     ("Store lineup changed",  0x5B8DEF, False),
     "store_down": ("Can't read the store",  0x8B97A8, False),
     "store_ok":   ("Store readable again",  0x8B97A8, False),
 }
@@ -93,6 +94,8 @@ def message(e, ts, role=None, users=(), info=None, froms=()):
         return {"embeds": [{"title": label, "description": text, "color": colour, "timestamp": _iso(ts)}],
                 "allowed_mentions": {"parse": []}}
 
+    if e["kind"] == "lineup":
+        return _lineup_message(e, ts, label, colour)
     if e["kind"] in ("status", "loaners"):
         return _matrix_message(e, ts, label, colour, users)
     info = info or {}
@@ -130,6 +133,34 @@ def message(e, ts, role=None, users=(), info=None, froms=()):
         msg["content"] = " ".join([f"<@&{r}>" for r in roles] + [f"<@{u}>" for u in users])
         msg["allowed_mentions"] = {"roles": roles, "users": list(users)}
     return msg
+
+
+LINEUP_ORDER = ["new", "back", "restock", "price", "low", "sold_out", "gone"]
+
+
+def _lineup_message(e, ts, label, colour):
+    """One post for a big swap (a sale starting or ending), instead of an alert per ship."""
+    fields, room = [], 4500 // max(1, len(e["groups"]))  # an embed holds 6000 characters in all
+    for kind in sorted(e["groups"], key=lambda k: LINEUP_ORDER.index(k) if k in LINEUP_ORDER else 99):
+        names = e["groups"][kind]
+        fields.append({"name": f"{KINDS[kind][0]} ({len(names)})", "value": _names(names, min(1000, room)),
+                       "inline": False})
+    text = ("RSI changed a lot of the store at once, so here it is in one post. Anyone watching one of these "
+            "ships still gets their own ping.")
+    return {"embeds": [{"title": label, "description": text, "url": "https://pledgewatch.inpints.com", "color": colour,
+                        "fields": fields[:25], "timestamp": _iso(ts)}], "allowed_mentions": {"parse": []}}
+
+
+def _names(names, limit=1000):
+    """Names joined to fit a Discord field (1024 characters), ending '…and N more' when they don't."""
+    out = ""
+    for i, n in enumerate(names):
+        more = f"\n…and {len(names) - i} more"
+        piece = (", " if out else "") + n
+        if len(out) + len(piece) + len(more) > limit:
+            return out + more
+        out += piece
+    return out
 
 
 def _matrix_message(e, ts, label, colour, users):
@@ -216,6 +247,11 @@ def flush(db, apps, now=None):
                         posted[key] = False
                         continue
                     msg = message(e, row["ts"], users=users, froms=from_costs(db, d["platform"], e, d["guild_id"], users))
+                elif e.get("bulk"):  # part of a lineup swap: covered by the summary, so only for people watching it
+                    if not users:
+                        posted[key] = False
+                        continue
+                    msg = message(e, row["ts"], None, users, ship)
                 else:
                     msg = message(e, row["ts"], d["role_id"] or None, users, ship)
                 posted[key] = by_name[d["platform"]].send(d["channel_id"], msg).get("id", True)

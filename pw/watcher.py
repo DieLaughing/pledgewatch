@@ -14,8 +14,15 @@ log = logging.getLogger("pledgewatch")
 INTERVAL = int(os.environ.get("PW_INTERVAL", "300"))
 # After this many failed checks in a row, log a "can't read the store" event (once), and a "back" event on recovery.
 FAILS_BEFORE_ALERT = 3
-# If a check returns far fewer ships than we have listed, treat it as a bad read instead of a mass "left the store".
+# If a check returns far fewer ships than we have listed, treat it as a bad read instead of a mass "left the store"...
 MIN_SHARE = 0.5
+# ...unless the store keeps giving the same shorter list this many checks in a row: then RSI really did take ships
+# down (a sale ending, like the 10-Year editions on 2026-11-27). A list shorter than MIN_SHIPS is never trusted.
+SAME_READS_TO_TRUST = 3
+MIN_SHIPS = 20
+# A check with more changes than this is a lineup swap: one summary post instead of an alert per ship. People
+# watching one of those ships still get their own ping.
+BULK = 12
 
 
 def check(db, items=None, now=None):
@@ -28,12 +35,20 @@ def check(db, items=None, now=None):
     known = store_db.known(db)
     listed = sum(1 for s in known.values() if s["listed"])
     if listed and len(items) < listed * MIN_SHARE:
-        return _failed(db, f"store returned {len(items)} ships, expected about {listed}", now)
+        reason = f"store returned {len(items)} ships, expected about {listed}"
+        same = store_db.same_again(db, "short_read", [i["id"] for i in items])
+        if len(items) < MIN_SHIPS or same < SAME_READS_TO_TRUST:
+            return _failed(db, reason, now)
+        log.info("%s, the same %d checks in a row: taking it as real", reason, same)
+    else:
+        store_db.set_state(db, "short_read", None)
 
     first_run = not known
     events, updates = diff(known, {i["id"]: i for i in items})
     if first_run:
         events = []  # the first look is the baseline, not 70 "new ship" alerts
+    if len(events) > BULK:
+        events = [lineup(events)] + [{**e, "bulk": True} for e in events]
     fails = store_db.get_state(db, "fails", 0)
     if fails >= FAILS_BEFORE_ALERT:
         events.append({"kind": "store_ok", "id": None, "fails": fails})
@@ -43,6 +58,16 @@ def check(db, items=None, now=None):
     store_db.set_state(db, "fails", 0)
     store_db.set_state(db, "last_ok", int(now or time.time()))
     return events
+
+
+def lineup(events):
+    """One summary event for a check that changed a lot at once: names grouped by what happened to them."""
+    groups = {}
+    for e in events:
+        names = groups.setdefault(e["kind"], [])
+        if e["name"] not in names:
+            names.append(e["name"])
+    return {"kind": "lineup", "id": None, "groups": groups, "count": len(events)}
 
 
 def _failed(db, reason, now):

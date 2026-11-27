@@ -133,3 +133,16 @@ def test_map_paths_keeps_ships_that_failed_and_drops_bad_runs(tmp_path, monkeypa
     assert store_db.get_state(db, "upgrades_new_at") == 6
     upgrades.check(db, ships((CARRACK, {"id": 4, "title": "Warbond Edition", "price": 54000})), now=7)
     assert store_db.get_state(db, "upgrades_new_at") == 6
+
+
+def test_upgrade_store_that_stays_shorter_is_real(tmp_path, monkeypatch):
+    monkeypatch.setattr(upgrades, "MIN_UPGRADES", 0)
+    db = store_db.connect(str(tmp_path / "t.db"))
+    sale = [(CARRACK, {"id": 10 + i, "title": "10 Year Edition", "price": 61000 + i}) for i in range(6)]
+    upgrades.check(db, ships(*sale), now=1)
+    listed = lambda: db.execute("SELECT COUNT(*) FROM upgrade_skus WHERE listed").fetchone()[0]  # noqa: E731
+    for i in range(upgrades.SAME_READS_TO_TRUST - 1):
+        upgrades.check(db, ships(), now=2 + i)
+        assert listed() == 8
+    upgrades.check(db, ships(), now=9)
+    assert listed() == 2

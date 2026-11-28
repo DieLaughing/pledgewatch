@@ -58,6 +58,13 @@ def save(db, platform, guild, channel, role):
                       role_id=excluded.role_id, active=1, note=''""", (platform, guild, channel, role or "", int(time.time())))
 
 
+def set_news(db, platform, guild, on):
+    """Whether this server gets a post when the site or bot gets new features. False if it isn't set up."""
+    with db:
+        return db.execute("UPDATE servers SET news=? WHERE platform=? AND guild_id=?",
+                          (1 if on else 0, platform, guild)).rowcount > 0
+
+
 def switch_off(db, platform, guild, note):
     with db:
         db.execute("UPDATE servers SET active=0, note=? WHERE platform=? AND guild_id=?", (note, platform, guild))

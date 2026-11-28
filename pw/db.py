@@ -76,6 +76,8 @@ def connect(path, check_same_thread=True):
         db.executescript("ALTER TABLE ingame ADD COLUMN weapons TEXT; DELETE FROM state WHERE key='ingame_at';")
     if "class" not in {r["name"] for r in db.execute("PRAGMA table_info(ingame)")}:  # filled on the next refresh
         db.executescript("ALTER TABLE ingame ADD COLUMN class TEXT; DELETE FROM state WHERE key='ingame_at';")
+    if "news" not in {r["name"] for r in db.execute("PRAGMA table_info(servers)")}:  # 0 = no What's new posts
+        db.execute("ALTER TABLE servers ADD COLUMN news INTEGER NOT NULL DEFAULT 1")
     cols = {r["name"] for r in db.execute("PRAGMA table_info(ships)")}
     for col, kind in (("qty", "INTEGER"), ("warbond", "INTEGER"), ("insurance", "TEXT"), ("ship_id", "TEXT"),
                       ("extras", "TEXT")):

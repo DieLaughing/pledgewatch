@@ -55,6 +55,12 @@ const auec = (n) => (n >= 1e6 ? `${+(n / 1e6).toFixed(n >= 1e7 ? 1 : 2)}M` : n >
 const RATE_KEY = "pw-rate";
 export const CCU_TOOL = "https://robertsspaceindustries.com/en/account/pledges";  // My Hangar, where RSI's Ship Upgrade tool opens
 const SEEN_KEY = "pw-seen";  // newest What's new date this browser has opened
+// My list: ship keys saved in this browser, in the order added. A shared list travels in the link (?list=a,b,c),
+// with dashes for spaces (keys are letters, digits and spaces only). The server holds the same cap.
+const LIST_KEY = "pw-list", LIST_MAX = 60;
+const slug = (k) => k.replace(/ /g, "-");
+const savedList = () => { try { return JSON.parse(localStorage.getItem(LIST_KEY) || "[]").filter((k) => typeof k === "string"); } catch { return []; } };
+const sameList = (a, b) => a.length === b.length && a.every((k) => b.includes(k));
 function savedRate() {
   try { return Number(localStorage.getItem(RATE_KEY)) || 500000; } catch { return 500000; }
 }
@@ -86,7 +92,9 @@ export function ago(ts, now) {
 function readUrl() {
   const p = new URLSearchParams(location.search);
   return {
-    view: p.get("view") === "all" ? "all" : p.get("view") === "changes" ? "changes" : "store",
+    view: ["all", "changes", "list"].includes(p.get("view")) ? p.get("view") : p.has("list") ? "list" : "store",
+    // A shared list, unless it's the same as this browser's own list.
+    list: ((l) => (!l.length || sameList(l, savedList()) ? null : l))([...new Set((p.get("list") || "").split(",").filter(Boolean).map((k) => k.replace(/-/g, " ")))].slice(0, LIST_MAX)),
     q: p.get("q") || "",
     f: (p.get("f") || "").split(",").filter((f) => FILTERS.some(([k]) => k === f)),
     maker: p.get("maker") || "",
@@ -98,14 +106,15 @@ function readUrl() {
 
 function writeUrl(s) {
   const p = new URLSearchParams();
-  if (s.view !== "store") p.set("view", s.view);
+  if (s.view !== "store" && !(s.list && s.view === "list")) p.set("view", s.view);
+  if (s.list) p.set("list", s.list.map(slug).join(","));
   if (s.q) p.set("q", s.q);
   if (s.f.length) p.set("f", s.f.join(","));
   if (s.maker) p.set("maker", s.maker);
   if (s.size) p.set("size", s.size);
   if (s.sort !== "price-desc") p.set("sort", s.sort);
   if (s.from) p.set("from", s.from.replace(/ /g, "-"));
-  const qs = p.toString();
+  const qs = p.toString().replace(/%2C/g, ",");
   history.replaceState(null, "", qs ? `?${qs}` : location.pathname);
 }
 
@@ -205,6 +214,18 @@ export function App({ data: first }) {
     ...(st.size ? [[st.size, () => set({ size: "" })]] : []),
   ];
   const pickShip = () => { sheet.current?.showModal(); document.getElementById("from")?.focus(); };
+  // My list, kept in sync with other tabs of the site.
+  const [mine, setMineState] = useState(savedList);
+  const setMine = (l) => { setMineState(l); try { localStorage.setItem(LIST_KEY, JSON.stringify(l)); } catch {} };
+  useEffect(() => {
+    const onStore = (e) => e.key === LIST_KEY && setMineState(savedList());
+    addEventListener("storage", onStore);
+    return () => removeEventListener("storage", onStore);
+  }, []);
+  const toggleSaved = (k) => setMine(mine.includes(k) ? mine.filter((x) => x !== k) : mine.length < LIST_MAX ? [...mine, k] : mine);
+  const byKey = useMemo(() => Object.fromEntries(ships.map((s) => [s.key, s])), [ships]);
+  const listShips = (st.list || mine).map((k) => byKey[k]).filter(Boolean);
+  const showList = mine.length || st.list || st.view === "list";
   const [seen, setSeen] = useState(() => { try { return localStorage.getItem(SEEN_KEY) || ""; } catch { return ""; } });
   const markSeen = () => { try { localStorage.setItem(SEEN_KEY, data.newest); } catch {} setSeen(data.newest); };
 
@@ -250,13 +271,27 @@ export function App({ data: first }) {
       ) : null}
 
       <nav class="tabs" aria-label="View">
-        {[["store", `In the store · ${inStore.length}`], ["all", `All ships · ${ships.length}`], ["changes", `Changes · ${data.changes.length}`]].map(([v, label]) => (
-          <button type="button" aria-pressed={st.view === v} onClick={() => set({ view: v })}>{label}</button>
+        {/* Phones get the short labels, so four tabs still fit across. */}
+        {[["store", "In the store", "Store", ` · ${inStore.length}`], ["all", "All ships", "All", ` · ${ships.length}`],
+          ...(showList ? [["list", st.list ? "Shared list" : "My list", st.list ? "Shared" : "My list", ` · ${listShips.length}`]] : []),
+          ["changes", `Changes · ${data.changes.length}`, "Changes", ""]].map(([v, long, short, n]) => (
+          <button type="button" aria-pressed={st.view === v} onClick={() => set({ view: v })}>
+            <span class="lg">{long}</span><span class="sm">{short}</span>{n}
+          </button>
         ))}
       </nav>
 
       {st.view === "changes" ? (
         <Changes data={data} now={now} />
+      ) : st.view === "list" ? (
+        <>
+          <ListHead ships={listShips} shared={st.list} mine={mine} full={mine.length >= LIST_MAX}
+            save={() => { setMine([...mine, ...st.list.filter((k) => byKey[k] && !mine.includes(k))].slice(0, LIST_MAX)); set({ list: null }); }}
+            clear={() => setMine([])} close={() => set({ list: null, view: mine.length ? "list" : "store" })} />
+          {listShips.length ? (
+            <ul class="ships">{listShips.map((s) => <Ship ship={s} now={now} rate={rate} from={st.from} fromName={fromShip?.name} fromPrice={fromPrice} ctx={ctx} pickShip={pickShip} version={data.gameVersion} byValue={false} saved={mine.includes(s.key)} onSave={toggleSaved} />)}</ul>
+          ) : null}
+        </>
       ) : (
         <>
           <div class="controls">
@@ -347,7 +382,7 @@ export function App({ data: first }) {
           </dialog>
 
           {shown.length ? (
-            <ul class="ships">{shown.map((s) => <Ship ship={s} now={now} rate={rate} from={st.from} fromName={fromShip?.name} fromPrice={fromPrice} ctx={ctx} pickShip={pickShip} version={data.gameVersion} byValue={st.sort === "value"} />)}</ul>
+            <ul class="ships">{shown.map((s) => <Ship ship={s} now={now} rate={rate} from={st.from} fromName={fromShip?.name} fromPrice={fromPrice} ctx={ctx} pickShip={pickShip} version={data.gameVersion} byValue={st.sort === "value"} saved={mine.includes(s.key)} onSave={toggleSaved} />)}</ul>
           ) : (
             <p class="empty">
               {st.f.includes("sale") || st.f.includes("limited")
@@ -368,7 +403,7 @@ export function App({ data: first }) {
           pledge price history, weapons, gold standard ships and which ships are sale only (the wiki's record, not RSI's) from the <a href="https://starcitizen.tools" target="_blank" rel="noopener">Star Citizen Wiki</a>{" "}
           (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>)
           {data.gameVersion ? `, game version ${data.gameVersion}` : ""}, and which turrets the pilot can slave from the wiki team's{" "}
-          <a href="https://github.com/StarCitizenWiki/scunpacked-data" target="_blank" rel="noopener">game file dump</a>. Your aUEC-an-hour figure stays in your browser.
+          <a href="https://github.com/StarCitizenWiki/scunpacked-data" target="_blank" rel="noopener">game file dump</a>. Your aUEC-an-hour figure and your list stay in your browser.
         </p>
         <p>No accounts, no cookies, no tracking. <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="https://github.com/DieLaughing/pledgewatch" target="_blank" rel="noopener">Source on GitHub</a> (AGPL) · <a href="/ships.json">The data as JSON</a>.</p>
       </footer>
@@ -376,7 +411,7 @@ export function App({ data: first }) {
   );
 }
 
-function Ship({ ship: s, now, rate, from, fromName, fromPrice, ctx, pickShip, version, byValue }) {
+function Ship({ ship: s, now, rate, from, fromName, fromPrice, ctx, pickShip, version, byValue, saved, onSave }) {
   const standard = s.editions.find(isStandard);
   const anchor = s.key.replace(/ /g, "-");
   const [open, setOpen] = useState(() => location.hash === `#${anchor}`);
@@ -400,6 +435,10 @@ function Ship({ ship: s, now, rate, from, fromName, fromPrice, ctx, pickShip, ve
       <div class="info">
         <h2>
           {s.rsi ? <a href={s.rsi} target="_blank" rel="noopener">{s.name}</a> : s.name}
+          <button type="button" class="star" aria-pressed={saved} onClick={() => onSave(s.key)}
+            aria-label={saved ? `Remove ${s.name} from my list` : `Add ${s.name} to my list`} title={saved ? "On my list" : "Add to my list"}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z" /></svg>
+          </button>
           <a class="here" href={`#${anchor}`} aria-label={`Link to ${s.name}`}>#</a>
         </h2>
         <p class="specs">{specs}</p>
@@ -876,6 +915,61 @@ function Upgrades({ s, from, fromName, costs, pickShip, plan }) {
         </p>
       ) : null}
     </div>
+  );
+}
+
+// The top of My list (or a list someone shared): one summary line, the share link, and save or clear.
+function ListHead({ ships, shared, mine, full, save, clear, close }) {
+  const [note, setNote] = useState("");
+  const [sure, setSure] = useState(false);
+  useEffect(() => { setNote(""); setSure(false); }, [shared, ships.length]);
+  // The lowest price you could pay today: editions in the store and not sold out.
+  const lowest = (s) => Math.min(...s.editions.filter((e) => e.inStore && e.available && e.price != null).map((e) => e.price));
+  const on = ships.filter((s) => Number.isFinite(lowest(s)));
+  const total = on.reduce((a, s) => a + lowest(s), 0);
+  const deals = ships.filter((s) => s.editions.some((e) => e.inStore && e.available && (e.label === "Warbond" || (e.listPrice && e.price < e.listPrice))));
+  const link = `${location.origin}/?list=${ships.map((s) => slug(s.key)).join(",")}`;
+  const share = async () => {
+    // Phones get the share sheet; elsewhere the link is copied, or shown to copy by hand if the browser won't.
+    if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+      try { await navigator.share({ title: "Star Citizen wishlist", url: link }); return; } catch (e) { if (e.name === "AbortError") return; }
+    }
+    try { await navigator.clipboard.writeText(link); setNote("copied"); } catch { setNote("show"); }
+  };
+  if (!ships.length) {
+    return (
+      <p class="empty">
+        {shared ? "None of the ships in this link are known any more." : "Nothing saved yet. Tap the star next to a ship's name to keep it here, then share the list as a link."}
+        {shared ? <> <button type="button" class="link" onClick={close}>Back to my list</button></> : null}
+      </p>
+    );
+  }
+  const unsaved = shared ? ships.filter((s) => !mine.includes(s.key)).length : 0;
+  return (
+    <section class="listhead" aria-label={shared ? "Shared list" : "My list"}>
+      <p class="sum">
+        <b>{ships.length} {ships.length === 1 ? "ship" : "ships"}</b>
+        {on.length ? `, ${on.length === ships.length ? "all" : on.length} available in the store, ${money(total)} for the lot at today's lowest prices` : ", none available in the store right now"}
+        {deals.length ? `. ${deals.length} with a warbond or sale price` : ""}.
+      </p>
+      <div class="acts">
+        <button type="button" class="navbtn" onClick={share}>{note === "copied" ? "Link copied" : "Share link"}</button>
+        {shared ? (
+          <>
+            {unsaved ? <button type="button" class="navbtn" onClick={save} disabled={full}>{mine.length ? `Add ${unsaved} to my list` : "Save as my list"}</button> : null}
+            <button type="button" class="link" onClick={close}>{mine.length ? "Back to my list" : "Close"}</button>
+          </>
+        ) : sure ? (
+          <button type="button" class="link bad" onClick={clear}>Remove all {ships.length}?</button>
+        ) : (
+          <button type="button" class="link" onClick={() => setSure(true)}>Clear list</button>
+        )}
+      </div>
+      {note === "show" ? <input class="linkbox" readOnly value={link} aria-label="Link to this list" onFocus={(e) => e.currentTarget.select()} /> : null}
+      <p class="muted small">
+        {shared ? "Someone shared this list with you. Prices are today's." : full ? `Lists hold up to ${LIST_MAX} ships.` : "Saved in this browser only. The link carries the list, so anyone with it sees these ships at the prices of the day they open it."}
+      </p>
+    </section>
   );
 }
 

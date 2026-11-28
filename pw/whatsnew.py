@@ -4,6 +4,12 @@ import html
 
 ENTRIES = [
     ("2026-11-28", [
+        "Site: My list. Tap the star next to any ship's name to save it. Your ships get their own tab with today's "
+        "prices, what's on a warbond or sale price, and the total for the lot. No account: the list stays in your "
+        "browser.",
+        "Share link turns your list into a link anyone can open, with the prices of the day they open it. On "
+        "Discord and Fluxer the link's preview names the ships and their prices.",
+        "Bot: `/watching` now ends with a link to the ships you watch as one page.",
         "Site: a little frost for December. From December 1 to New Year's Day the header and the ship list get an icy "
         "edge. Nothing else changes.",
     ]),

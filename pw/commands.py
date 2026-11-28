@@ -6,6 +6,8 @@ import time
 from .post import ago, money
 
 MAX_WATCHES = 20
+SITE = "https://pledgewatch.inpints.com"
+LIST_MAX = 60  # ships a wishlist link holds
 ACCESS_NOTE = "-# I only see the public store, the one you see when logged out. Concierge and subscriber early access isn't visible to me."
 
 # Changes that ping the people watching a ship.
@@ -153,7 +155,25 @@ def watching(db, platform, user):
             lines.append(f"- **{q}**: upgrades your ship can take")
         else:
             lines.append(f"- **{q}**: " + _now_line(db, q, short=True))
+    link = list_link(db, mine)
+    if link:  # <...> so Discord doesn't put a big preview under the reply
+        lines.append(f"Your ships on one page, with today's prices: <{link}>")
     return "\n".join(lines)
+
+
+def list_link(db, queries):
+    """A shared-list link to the website for the ships these name watches match (`hornet` brings every Hornet), or ""
+    if they match none. Ship keys as the site has them: the Ship Matrix name, else the store name's closest one."""
+    from .catalog import match_key
+    matrix = [r[0] for r in db.execute("SELECT key FROM catalog ORDER BY key")]
+    store = [r[0] for r in db.execute("SELECT name FROM ships ORDER BY name")]
+    keys = []
+    for q in queries:
+        if q.startswith(("above:", "from:")):
+            continue
+        found = [k for k in matrix if q in k] + [match_key(set(matrix), n) for n in store if q in norm(n)]
+        keys += [k for k in found if k not in keys]
+    return f"{SITE}/?list=" + ",".join(k.replace(" ", "-") for k in keys[:LIST_MAX]) if keys else ""
 
 
 def store(db, query=None, now=None):
@@ -233,13 +253,13 @@ HELP = """**Pledge Watch** posts changes in the public RSI pledge store: ships c
 `{p}watch above:520`: ping me about any ship or upgrade (CCU) worth more than $520
 `{p}watch from:M2 Hercules`: ping me about upgrades a ship I own can take, with what they cost from it
 `{p}unwatch <ship>` or `{p}unwatch all`: stop
-`{p}watching`: what I'm watching for you
+`{p}watching`: what I'm watching for you, with a link to those ships on the website
 `{p}store [ship]`: is it in the store right now?
 """ + ACCESS_NOTE
 
 
 ADMIN_HELP = """
-**Server admins:** `/alerts setup` picks the channel for store alerts (and an optional role to ping), `/alerts status` shows it, `/alerts off` stops them. Add Pledge Watch to another server from https://pledgewatch.inpints.com"""
+**Server admins:** `/alerts setup` picks the channel for store alerts (and an optional role to ping), `/alerts status` shows it, `/alerts off` stops them. Add Pledge Watch to another server from """ + SITE
 
 
 def _mine(db, platform, user):

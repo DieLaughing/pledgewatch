@@ -86,3 +86,12 @@ def test_typos_get_suggestions(tmp_path):
     assert "Did you mean **Carrack**" in cmd.store(db, "carack")
     assert fluxer_reply(db, "!wtach Idris", "f1").startswith("Did you mean `!watch`")
     assert fluxer_reply(db, "/shrug", "f1") is None and fluxer_reply(db, "!lol", "f1") is None
+
+
+def test_watching_links_the_ships_as_a_list(tmp_path):
+    db = setup(tmp_path)
+    cmd.watch(db, "discord", "u1", "idris")
+    cmd.watch(db, "discord", "u1", "above:500")
+    assert "<https://pledgewatch.inpints.com/?list=idris-m,idris-p>" in cmd.watching(db, "discord", "u1")
+    cmd.unwatch(db, "discord", "u1", "idris")
+    assert "?list=" not in cmd.watching(db, "discord", "u1")

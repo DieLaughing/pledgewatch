@@ -6,6 +6,7 @@ no analytics.
 """
 import asyncio
 import gzip
+import html as htmlmod
 import hashlib
 import json
 import logging
@@ -19,7 +20,8 @@ from aiohttp import web
 from . import cargo as cargo_grids
 from . import release, whatsnew
 from .catalog import STATUS, info, match_key
-from .commands import norm
+from .commands import LIST_MAX, norm
+from .post import money
 from .store import USER_AGENT, modules
 
 log = logging.getLogger("pledgewatch")
@@ -220,6 +222,40 @@ PAGE_DESCRIPTION = ("Every Star Citizen ship in the public RSI pledge store, wit
 PLAN_DESCRIPTION = ("Find the cheapest chain of Star Citizen ship upgrades (CCUs) from the ship you own to the one you "
                     "want, using the upgrades on sale right now.")
 
+LIST_SHOWN = 6  # ships named in a shared list's link preview
+LIST_CACHE = 256  # shared-list pages kept ready, the most recently asked first
+
+
+def list_keys(param, known):
+    """The ships in a shared list's ?list= ('carrack,polaris,mk-v-centaurus'), as ship keys: unknown or repeated
+    ones are dropped, the order is kept, and at most LIST_MAX."""
+    out = []
+    for slug in param.split(",")[:LIST_MAX * 2]:
+        key = slug.strip().replace("-", " ")
+        if re.fullmatch(r"[a-z0-9 ]{1,60}", key) and key in known and key not in out:
+            out.append(key)
+    return out[:LIST_MAX]
+
+
+def list_meta(ships):
+    """Title and description for a shared list's page, which Discord, Fluxer and messaging apps show as the link's
+    preview: each ship with its lowest price in the store today, and whether that's a warbond or a discount."""
+    parts = []
+    for s in ships[:LIST_SHOWN]:
+        on = [e for e in s["editions"] if e["inStore"] and e["price"] is not None]
+        if not on:
+            parts.append(f"{s['name']} (not in the store)")
+            continue
+        e = min(on, key=lambda e: e["price"])
+        tag = ("warbond" if e["label"] == "Warbond" else "on sale" if e["listPrice"] and e["price"] < e["listPrice"]
+               else "")
+        parts.append(f"{s['name']} {money(e['price'])}" + (f" {tag}" if tag else ""))
+    more = f" and {len(ships) - LIST_SHOWN} more" if len(ships) > LIST_SHOWN else ""
+    n = len(ships)
+    return (f"Wishlist: {n} Star Citizen ship{'' if n == 1 else 's'} · Pledge Watch",
+            ", ".join(parts) + more + ". Today's prices in the public RSI store.")
+
+
 COSTS_TTL = 600  # seconds an answer from RSI's upgrade tool is reused
 SESSION_TTL = 1200  # RSI's guest upgrade session lasts 30 minutes
 COSTS_TIMEOUT = 10  # seconds per RSI request, so one slow answer can't hold up everyone's lookups for long
@@ -242,7 +278,8 @@ analytics on this website.</p>
 Cloudflare site does. Pledge Watch itself keeps no visitor logs. Your "aUEC an hour" figure is stored only in your own
 browser. When you pick a ship under "I own", the site asks RSI's public upgrade tool what that ship can upgrade
 into; RSI sees Pledge Watch's request, never yours, and nothing about you is sent or kept. Upgrades you list on the
-upgrade planner as ones you already have are stored only in your own browser too.</p>
+upgrade planner as ones you already have are stored only in your own browser too, and so is My list (the ships you
+star). When you share your list, the ships are written into the link itself; nothing is saved on the server.</p>
 <h2>The Discord and Fluxer bot</h2>
 <p>It stores only what it needs to work:</p>
 <ul>
@@ -306,6 +343,9 @@ class Site:
         self.img_dir = os.path.join(os.path.dirname(path), "img")
         os.makedirs(self.img_dir, exist_ok=True)
         self.page = self.page_gz = self.api = self.api_gz = b""
+        self.html = ""
+        self.by_key = {}
+        self.lists = {}  # (ship key, ...) -> (page, gzipped page, etag): shared lists asked for since the last refresh
         self.images = {}
         self.etag = ""
         self.plan = self.plan_gz = self.plan_page = self.plan_page_gz = b""
@@ -333,6 +373,7 @@ class Site:
         template = open(os.path.join(self.dist, "index.html"), encoding="utf-8").read()
         html = template.replace("<!--DATA-->", f'<script id="data" type="application/json">{blob}</script>')
         self.page, self.api = html.encode(), blob.encode()
+        self.html, self.by_key, self.lists = html, {s["key"]: s for s in data["ships"]}, {}
         self.page_gz, self.api_gz = gzip.compress(self.page, 9), gzip.compress(self.api, 9)
         self.etag = '"' + hashlib.sha1(self.page).hexdigest()[:16] + '"'
         # The planner page carries only its map (~10 KB gzipped), not the ship list, so it's one small request.
@@ -358,7 +399,26 @@ class Site:
         return web.Response(body=body, headers=headers)
 
     async def index(self, request):
+        keys = list_keys(request.query.get("list", ""), self.by_key) if "list" in request.query else []
+        if keys:
+            page, gz, etag = self._list_page(tuple(keys))
+            return self._send(request, page, gz, "text/html; charset=utf-8", etag)
         return self._send(request, self.page, self.page_gz, "text/html; charset=utf-8")
+
+    def _list_page(self, keys):
+        """The same page with a shared list's title and description, so its link preview names the ships. The list
+        itself is drawn in the browser from the link, like any other view."""
+        hit = self.lists.pop(keys, None)
+        if hit is None:
+            title, desc = (htmlmod.escape(t) for t in list_meta([self.by_key[k] for k in keys]))
+            page = (self.html.replace("<title>Pledge Watch</title>", f'<title>{title}</title>\n  <meta property="og:title" '
+                                      f'content="{title}">\n  <meta property="og:description" content="{desc}">', 1)
+                    .replace(f'content="{PAGE_DESCRIPTION}"', f'content="{desc}"', 1)).encode()
+            hit = (page, gzip.compress(page, 6), '"' + hashlib.sha1(page).hexdigest()[:16] + '"')
+            if len(self.lists) >= LIST_CACHE:
+                self.lists.pop(next(iter(self.lists)))
+        self.lists[keys] = hit
+        return hit
 
     async def ships_json(self, request):
         return self._send(request, self.api, self.api_gz, "application/json")

@@ -100,3 +100,26 @@ def test_modules_on_sale_attach_to_their_ship_with_fitted_cargo(tmp_path):
     assert is_module({"name": "Galaxy - Cargo Module", "gameItems": [{"kind": "SHIPMOD"}]})
     assert not is_module({"name": "Kruger Snub Laser Weapons Kit", "gameItems": [{"kind": "SHIPMOD"}]})
     assert not is_module({"name": "Shiv - Lunatic Bodykit", "gameItems": [{"kind": "SHIPMOD"}]})
+
+
+def test_shared_list_link_preview(tmp_path):
+    import os
+    from pw.site import Site, list_keys
+    db = store_db.connect(str(tmp_path / "t.db"))
+    rows = [catalog._ship({"name": n, "production_status": "flight-ready", "manufacturer": {"name": "M"}, "url": "/x"})
+            for n in ["Carrack", "Polaris", "Idris-P"]]
+    with db:
+        db.executemany("INSERT INTO catalog VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+    check(db, [{**item("1", "Carrack", 60000), "warbond": True}, {**item("2", "Polaris", 75000), "list_price": 80000}],
+          now=100)
+    dist = tmp_path / "dist"
+    os.makedirs(dist)
+    (dist / "index.html").write_text(open(os.path.join(os.path.dirname(__file__), "..", "web", "index.html")).read())
+    site = Site(str(tmp_path / "t.db"), str(dist))
+    site.refresh()
+    assert list_keys("polaris,nope,carrack,polaris,<x>,idris-p", site.by_key) == ["polaris", "carrack", "idris p"]
+    page = site._list_page(("polaris", "carrack", "idris p"))[0].decode()
+    assert "<title>Wishlist: 3 Star Citizen ships · Pledge Watch</title>" in page
+    desc = "Polaris $750 on sale, Carrack $600 warbond, Idris-P (not in the store). Today&#x27;s prices"
+    assert f'<meta name="description" content="{desc}' in page and f'og:description" content="{desc}' in page
+    assert 'id="data"' in page and site._list_page(("polaris", "carrack", "idris p"))[0].decode() == page

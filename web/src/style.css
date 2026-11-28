@@ -74,6 +74,8 @@ button, input, select { font: inherit; color: inherit; }
 .invite .full { font-size: 14px; color: var(--muted); }
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; }
 .tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px; color: var(--muted); cursor: pointer; white-space: nowrap; font-size: 14px; }
+.tabs .sm { display: none; }
+@media (max-width: 480px) { .tabs button { padding: 8px 10px; } .tabs .lg { display: none; } .tabs .sm { display: inline; } }
 .tabs button[aria-pressed="true"] { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }
 
 .controls { display: grid; gap: 8px; background: var(--bg); padding: 10px 0; }
@@ -301,6 +303,19 @@ html:has(.sheet[open]) { overflow: hidden; }
 .pill.warn { color: var(--warn); background: var(--warn-bg); } .pill.info { color: var(--info); background: var(--info-bg); }
 @media (max-width: 560px) { .changes li { grid-template-columns: auto minmax(0, 1fr) auto; } .changes time { grid-column: 1 / -1; } }
 
+/* My list: the star on each ship and the list's head. */
+.info h2 .star { display: inline-flex; vertical-align: -3px; margin: -8px -6px -8px -2px; padding: 8px; background: none; border: 0; color: var(--muted); cursor: pointer; }
+.star svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.info h2 .star:hover, .info h2 .star[aria-pressed="true"] { color: var(--accent); }
+.star[aria-pressed="true"] svg { fill: currentColor; }
+.listhead { display: grid; gap: 8px; padding: 12px 0; }
+.listhead .sum { margin: 0; font-size: 16px; }
+.listhead .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.listhead .muted { margin: 0; }
+.listhead .small { font-size: 12px; }
+.link.bad { color: var(--bad); }
+.linkbox { width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: 13px var(--mono); color: var(--fg); }
+.navbtn[disabled] { opacity: .5; cursor: default; }
 .empty { margin: 0; padding: 28px 20px; text-align: center; color: var(--muted); background: var(--surface); border: 1px dashed var(--line); border-radius: 12px; }
 footer { border-top: 1px solid var(--line); padding-top: 14px; color: var(--muted); font-size: 13px; }
 footer p { margin: 0 0 6px; max-width: 75ch; }

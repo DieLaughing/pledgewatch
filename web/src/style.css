@@ -353,3 +353,21 @@ footer p { margin: 0 0 6px; max-width: 75ch; }
 .other p { margin: 0 0 8px; font-size: 14px; }
 .other .stop::after { background: var(--sunk); }
 .plan-note { margin: 0; color: var(--muted); font-size: 13px; }
+
+/* ---- December frost (html.frost, set by main.jsx Dec 1 to Jan 1). Decoration only: an icy edge on the header and the
+   ship list, painted inside boxes that are already there (no new text, no height). frost.svg is a mask tile, so the
+   ice takes the theme's colour; it's same-origin because the site's CSP allows no data: images. ---- */
+:root { --ice: #7fb3db; }
+@media (prefers-color-scheme: dark) { :root { --ice: #a9d4ff; } }
+.frost .top, .frost .ships { position: relative; }
+.frost .top { border-bottom-color: color-mix(in srgb, var(--ice) 55%, var(--line)); }
+/* Sized by height only (the tile keeps its shape, so no gaps); behind the content, so pictures and names sit on top. */
+.frost .top::after, .frost .ships::before {
+  content: ""; position: absolute; left: 0; right: 0; height: 30px; pointer-events: none; z-index: 0;
+  background: var(--ice); -webkit-mask: url(/frost.svg) repeat-x 0 0 / auto 100%; mask: url(/frost.svg) repeat-x 0 0 / auto 100%;
+}
+.frost .top > *, .frost .ship { position: relative; z-index: 1; }
+.frost .top::after { bottom: -1px; height: 20px; opacity: .5; transform: scaleY(-1); }
+.frost .ships { border-color: color-mix(in srgb, var(--ice) 45%, var(--line)); }
+.frost .ships::before { top: 0; opacity: .75; }
+@media (prefers-color-scheme: dark) { .frost .ships::before { opacity: .5; } .frost .top::after { opacity: .4; } }

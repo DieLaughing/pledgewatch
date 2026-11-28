@@ -442,7 +442,7 @@ class Site:
         app.router.add_get("/privacy", self.privacy)
         app.router.add_get("/terms", self.terms)
         app.router.add_get("/whats-new", self.whats_new)
-        for name in ("favicon.svg", "favicon.ico", "apple-touch-icon.png"):
+        for name in ("favicon.svg", "favicon.ico", "apple-touch-icon.png", "frost.svg"):   # frost.svg: December decoration
             app.router.add_get(f"/{name}", self._file(name))
         app.router.add_static("/assets", os.path.join(self.dist, "assets"), append_version=False)
         app.on_response_prepare.append(_security_headers)

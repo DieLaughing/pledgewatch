@@ -118,8 +118,14 @@ def test_shared_list_link_preview(tmp_path):
     site = Site(str(tmp_path / "t.db"), str(dist))
     site.refresh()
     assert list_keys("polaris,nope,carrack,polaris,<x>,idris-p", site.by_key) == ["polaris", "carrack", "idris p"]
-    page = site._list_page(("polaris", "carrack", "idris p"))[0].decode()
+    import gzip
+    title, desc, gz, etag = site._list_page(("polaris", "carrack", "idris p"))
+    page = gzip.decompress(gz).decode()
+    assert page.encode() == site._list_html(title, desc)
     assert "<title>Wishlist: 3 Star Citizen ships · Pledge Watch</title>" in page
     desc = "Polaris $750 on sale, Carrack $600 warbond, Idris-P (not in the store). Today&#x27;s prices"
     assert f'<meta name="description" content="{desc}' in page and f'og:description" content="{desc}' in page
-    assert 'id="data"' in page and site._list_page(("polaris", "carrack", "idris p"))[0].decode() == page
+    assert 'id="data"' in page and site._list_page(("polaris", "carrack", "idris p"))[3] == etag
+    from pw.site import list_meta
+    gone = {"name": "Perseus", "editions": [{"inStore": True, "available": False, "price": 1, "label": "Standard"}]}
+    assert list_meta([gone])[1].startswith("Perseus (sold out).")

@@ -94,7 +94,7 @@ function readUrl() {
   return {
     view: ["all", "changes", "list"].includes(p.get("view")) ? p.get("view") : p.has("list") ? "list" : "store",
     // A shared list, unless it's the same as this browser's own list.
-    list: p.has("list") ? ((l) => (sameList(l, savedList()) ? null : l))([...new Set((p.get("list") || "").split(",").filter(Boolean).map((k) => k.replace(/-/g, " ")))].slice(0, LIST_MAX)) : null,
+    list: ((l) => (!l.length || sameList(l, savedList()) ? null : l))([...new Set((p.get("list") || "").split(",").filter(Boolean).map((k) => k.replace(/-/g, " ")))].slice(0, LIST_MAX)),
     q: p.get("q") || "",
     f: (p.get("f") || "").split(",").filter((f) => FILTERS.some(([k]) => k === f)),
     maker: p.get("maker") || "",
@@ -923,8 +923,10 @@ function ListHead({ ships, shared, mine, full, save, clear, close }) {
   const [note, setNote] = useState("");
   const [sure, setSure] = useState(false);
   useEffect(() => { setNote(""); setSure(false); }, [shared, ships.length]);
-  const on = ships.filter((s) => s.inStore);
-  const total = on.reduce((a, s) => a + price(s), 0);
+  // The lowest price you could pay today: editions in the store and not sold out.
+  const lowest = (s) => Math.min(...s.editions.filter((e) => e.inStore && e.available && e.price != null).map((e) => e.price));
+  const on = ships.filter((s) => Number.isFinite(lowest(s)));
+  const total = on.reduce((a, s) => a + lowest(s), 0);
   const deals = ships.filter((s) => s.editions.some((e) => e.inStore && e.available && (e.label === "Warbond" || (e.listPrice && e.price < e.listPrice))));
   const link = `${location.origin}/?list=${ships.map((s) => slug(s.key)).join(",")}`;
   const share = async () => {
@@ -947,7 +949,7 @@ function ListHead({ ships, shared, mine, full, save, clear, close }) {
     <section class="listhead" aria-label={shared ? "Shared list" : "My list"}>
       <p class="sum">
         <b>{ships.length} {ships.length === 1 ? "ship" : "ships"}</b>
-        {on.length ? `, ${on.length === ships.length ? "all" : on.length} in the store, ${money(total)} for the lot at today's lowest prices` : ", none in the store right now"}
+        {on.length ? `, ${on.length === ships.length ? "all" : on.length} available in the store, ${money(total)} for the lot at today's lowest prices` : ", none available in the store right now"}
         {deals.length ? `. ${deals.length} with a warbond or sale price` : ""}.
       </p>
       <div class="acts">

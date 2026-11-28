@@ -223,7 +223,7 @@ PLAN_DESCRIPTION = ("Find the cheapest chain of Star Citizen ship upgrades (CCUs
                     "want, using the upgrades on sale right now.")
 
 LIST_SHOWN = 6  # ships named in a shared list's link preview
-LIST_CACHE = 256  # shared-list pages kept ready, the most recently asked first
+LIST_CACHE = 32  # shared-list pages kept ready (gzipped only, ~45 KB each), the most recently asked first
 
 
 def list_keys(param, known):
@@ -242,9 +242,10 @@ def list_meta(ships):
     preview: each ship with its lowest price in the store today, and whether that's a warbond or a discount."""
     parts = []
     for s in ships[:LIST_SHOWN]:
-        on = [e for e in s["editions"] if e["inStore"] and e["price"] is not None]
+        listed = [e for e in s["editions"] if e["inStore"] and e["price"] is not None]
+        on = [e for e in listed if e["available"]]
         if not on:
-            parts.append(f"{s['name']} (not in the store)")
+            parts.append(f"{s['name']} ({'sold out' if listed else 'not in the store'})")
             continue
         e = min(on, key=lambda e: e["price"])
         tag = ("warbond" if e["label"] == "Warbond" else "on sale" if e["listPrice"] and e["price"] < e["listPrice"]
@@ -345,7 +346,7 @@ class Site:
         self.page = self.page_gz = self.api = self.api_gz = b""
         self.html = ""
         self.by_key = {}
-        self.lists = {}  # (ship key, ...) -> (page, gzipped page, etag): shared lists asked for since the last refresh
+        self.lists = {}  # (ship key, ...) -> (title, description, gzipped page, etag), since the last refresh
         self.images = {}
         self.etag = ""
         self.plan = self.plan_gz = self.plan_page = self.plan_page_gz = b""
@@ -401,8 +402,9 @@ class Site:
     async def index(self, request):
         keys = list_keys(request.query.get("list", ""), self.by_key) if "list" in request.query else []
         if keys:
-            page, gz, etag = self._list_page(tuple(keys))
-            return self._send(request, page, gz, "text/html; charset=utf-8", etag)
+            title, desc, gz, etag = self._list_page(tuple(keys))
+            plain = b"" if "gzip" in request.headers.get("Accept-Encoding", "") else self._list_html(title, desc)
+            return self._send(request, plain, gz, "text/html; charset=utf-8", etag)
         return self._send(request, self.page, self.page_gz, "text/html; charset=utf-8")
 
     def _list_page(self, keys):
@@ -411,14 +413,17 @@ class Site:
         hit = self.lists.pop(keys, None)
         if hit is None:
             title, desc = (htmlmod.escape(t) for t in list_meta([self.by_key[k] for k in keys]))
-            page = (self.html.replace("<title>Pledge Watch</title>", f'<title>{title}</title>\n  <meta property="og:title" '
-                                      f'content="{title}">\n  <meta property="og:description" content="{desc}">', 1)
-                    .replace(f'content="{PAGE_DESCRIPTION}"', f'content="{desc}"', 1)).encode()
-            hit = (page, gzip.compress(page, 6), '"' + hashlib.sha1(page).hexdigest()[:16] + '"')
+            page = self._list_html(title, desc)
+            hit = (title, desc, gzip.compress(page, 6), '"' + hashlib.sha1(page).hexdigest()[:16] + '"')
             if len(self.lists) >= LIST_CACHE:
                 self.lists.pop(next(iter(self.lists)))
         self.lists[keys] = hit
         return hit
+
+    def _list_html(self, title, desc):
+        return (self.html.replace("<title>Pledge Watch</title>", f'<title>{title}</title>\n  <meta property="og:title" '
+                                  f'content="{title}">\n  <meta property="og:description" content="{desc}">', 1)
+                .replace(f'content="{PAGE_DESCRIPTION}"', f'content="{desc}"', 1)).encode()
 
     async def ships_json(self, request):
         return self._send(request, self.api, self.api_gz, "application/json")

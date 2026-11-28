@@ -95,3 +95,13 @@ def test_watching_links_the_ships_as_a_list(tmp_path):
     assert "<https://pledgewatch.inpints.com/?list=idris-m,idris-p>" in cmd.watching(db, "discord", "u1")
     cmd.unwatch(db, "discord", "u1", "idris")
     assert "?list=" not in cmd.watching(db, "discord", "u1")
+
+
+def test_watching_link_stays_under_discords_limit(tmp_path):
+    db = store_db.connect(str(tmp_path / "t.db"))
+    check(db, [ship(str(i), f"Long Ship Name Number {i:02d} Edition", 1000 + i) for i in range(80)], now=DAY)
+    for q in ("long ship", "number 1", "number 2", "number 3"):
+        cmd.watch(db, "discord", "u1", q)
+    link = cmd.list_link(db, ["long ship"])
+    assert len(link) <= cmd.LINK_MAX and link.count(",") < 60
+    assert len(cmd.watching(db, "discord", "u1")) < cmd.REPLY_MAX

@@ -34,7 +34,10 @@ def test_queue_and_post(tmp_path, monkeypatch):
     db.execute("UPDATE servers SET added=0")
     db.commit()
     assert servers.set_news(db, "discord", "g2", False) and not servers.set_news(db, "discord", "nope", False)
-    assert announce.queue(db, NOON) == []                       # first run: just records where things stand
+    first = announce.queue(db, NOON)                            # first run: only the newest day's items
+    assert first == [(whatsnew.ENTRIES[0][0], t) for t in whatsnew.ENTRIES[0][1]]
+    db.execute("DELETE FROM events")
+    db.commit()
     monkeypatch.setattr(whatsnew, "ENTRIES", [("2026-11-29", ["Site: new thing with `code`."])] + whatsnew.ENTRIES)
     monkeypatch.setattr(whatsnew, "NEWEST", "2026-11-29#1")
     assert announce.queue(db, NIGHT) == []                      # 11 pm Eastern: waits for morning

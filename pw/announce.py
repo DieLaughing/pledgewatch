@@ -42,14 +42,13 @@ def daytime(now):
 
 
 def queue(db, now=None):
-    """Add a "news" event for anything new on the What's new page, if it's daytime. The first run only records
-    where things stand, so turning this on doesn't announce old releases. Returns the items queued."""
+    """Add a "news" event for anything new on the What's new page, if it's daytime. The first run announces only
+    the newest day's items, not every release before it. Returns the items queued."""
     now = int(now or time.time())
     row = db.execute("SELECT value FROM state WHERE key=?", (STATE,)).fetchone()
-    if row is None:
-        _mark(db, now, None)
-        return []
-    items = pending(json.loads(row[0]))
+    entries = whatsnew.ENTRIES
+    since = json.loads(row[0]) if row else (f"{entries[1][0]}#{len(entries[1][1])}" if len(entries) > 1 else "")
+    items = pending(since)
     if not items or not daytime(now):
         return []
     _mark(db, now, {"kind": "news", "items": items, "newest": whatsnew.NEWEST})

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 240 40" width="240" height="40">
+  <!-- December frost: a mask tile (only its alpha counts), repeated along an edge. Heavier at the top, gone by the bottom. -->
+  <defs>
+    <g id="c" fill="none" stroke="#000" stroke-width="1" stroke-linecap="round">
+      <path id="arm" d="M0 0V-7M0 -4L-2 -6M0 -4L2 -6M0 -6.2L-1.2 -7.4M0 -6.2L1.2 -7.4"/>
+      <use xlink:href="#arm" transform="rotate(60)"/><use xlink:href="#arm" transform="rotate(120)"/>
+      <use xlink:href="#arm" transform="rotate(180)"/><use xlink:href="#arm" transform="rotate(240)"/>
+      <use xlink:href="#arm" transform="rotate(300)"/>
+    </g>
+    <linearGradient id="f" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset=".45" stop-color="#000" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="240" height="40" fill="url(#f)"/>
+  <use xlink:href="#c" transform="translate(14 7) scale(.9)" opacity=".9"/>
+  <use xlink:href="#c" transform="translate(41 14) scale(.55) rotate(18)" opacity=".6"/>
+  <use xlink:href="#c" transform="translate(66 5) scale(1.1) rotate(8)" opacity=".85"/>
+  <use xlink:href="#c" transform="translate(97 18) scale(.5)" opacity=".45"/>
+  <use xlink:href="#c" transform="translate(121 8) scale(.8) rotate(25)" opacity=".8"/>
+  <use xlink:href="#c" transform="translate(150 13) scale(.6) rotate(10)" opacity=".55"/>
+  <use xlink:href="#c" transform="translate(176 5) scale(1) rotate(30)" opacity=".9"/>
+  <use xlink:href="#c" transform="translate(204 16) scale(.55) rotate(5)" opacity=".5"/>
+  <use xlink:href="#c" transform="translate(226 7) scale(.75) rotate(22)" opacity=".75"/>
+</svg>

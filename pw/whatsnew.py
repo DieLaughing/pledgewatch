@@ -3,6 +3,10 @@ Add an entry here with each user-facing release; the header shows a dot until a 
 import html
 
 ENTRIES = [
+    ("2026-11-28", [
+        "Site: a little frost for December. From December 1 to New Year's Day the header and the ship list get an icy "
+        "edge. Nothing else changes.",
+    ]),
     ("2026-11-27", [
         "Bot: when RSI changes a big part of the store at once, like a sale ending, you get one Store lineup changed "
         "post listing what came and went instead of an alert for every ship. If you watch one of those ships, you "

@@ -31,6 +31,7 @@ KINDS = {
     "loaners":    ("Loaners changed",       0x5B8DEF, False),
     "upgrade":    ("Upgrade in store",      0x3ECF8E, False),
     "lineup":     ("Store lineup changed",  0x5B8DEF, False),
+    "news":       ("What's new",            0xE8A33D, False),
     "store_down": ("Can't read the store",  0x8B97A8, False),
     "store_ok":   ("Store readable again",  0x8B97A8, False),
 }
@@ -96,6 +97,9 @@ def message(e, ts, role=None, users=(), info=None, froms=()):
 
     if e["kind"] == "lineup":
         return _lineup_message(e, ts, label, colour)
+    if e["kind"] == "news":
+        from .announce import message as news
+        return news(e, ts, colour, _iso)
     if e["kind"] in ("status", "loaners"):
         return _matrix_message(e, ts, label, colour, users)
     info = info or {}
@@ -242,6 +246,9 @@ def flush(db, apps, now=None):
                 continue  # done, switched off this round, set up after the event, or posted before per-server keys
             try:
                 users = watchers(db, d["platform"], e, d["guild_id"])
+                if e["kind"] == "news" and not d["news"]:  # this server turned release posts off
+                    posted[key] = False
+                    continue
                 if e["kind"] == "upgrade":  # upgrades only go to servers where someone asked for them
                     if not users:
                         posted[key] = False

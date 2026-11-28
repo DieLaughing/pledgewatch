@@ -4,6 +4,8 @@ import html
 
 ENTRIES = [
     ("2026-11-28", [
+        "Bot: after each update, Pledge Watch posts what's new in your server's alert channel, like this list. It "
+        "never pings anyone. Server admins can turn these posts off with `/alerts updates off`.",
         "Site: My list. Tap the star next to any ship's name to save it. Your ships get their own tab with today's "
         "prices, what's on a warbond or sale price, and the total for the lot. No account: the list stays in your "
         "browser.",

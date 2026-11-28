@@ -4,6 +4,7 @@ import asyncio
 import difflib
 import logging
 import random
+from typing import Literal
 
 import aiohttp
 import discord
@@ -123,8 +124,21 @@ def discord_client(db, home_guild, poster=None):
             text = (f"Alerts are **off** for this server" + (f" ({row['note'][:120]})" if row["note"] else "")
                     + ". Run `/alerts setup` to turn them back on.")
         else:
-            text = f"Alerts go to <#{row['channel_id']}>" + (f", pinging <@&{row['role_id']}>" if row["role_id"] else "") + "."
+            text = (f"Alerts go to <#{row['channel_id']}>" + (f", pinging <@&{row['role_id']}>" if row["role_id"] else "")
+                    + f". Posts about new features are {'on' if row['news'] else 'off'} (`/alerts updates`).")
         await inter.response.send_message(text, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+
+    @alerts.command(name="updates", description="Turn posts about new Pledge Watch features on or off")
+    @app_commands.describe(state="on: post here when the site or bot gets new features; off: don't")
+    async def alerts_updates(inter: discord.Interaction, state: Literal["on", "off"]):
+        on = state == "on"
+        if not servers.set_news(db, p, str(inter.guild_id), on):
+            text = "Alerts aren't set up here yet. Run `/alerts setup` first."
+        elif on:
+            text = "I'll post here when Pledge Watch gets new features (a few times a month at most)."
+        else:
+            text = "No more feature posts here. Store alerts carry on. `/alerts updates on` brings them back."
+        await inter.response.send_message(text, ephemeral=True)
 
     @alerts.command(name="off", description="Stop posting store alerts in this server")
     async def alerts_off(inter: discord.Interaction):

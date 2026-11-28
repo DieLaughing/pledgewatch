@@ -3,7 +3,7 @@ import logging
 import os
 import time
 
-from . import cargo, catalog, ingame, release, upgrades
+from . import announce, cargo, catalog, ingame, release, upgrades
 from . import db as store_db
 from .diff import diff
 from .post import flush
@@ -85,6 +85,7 @@ def tick(db, apps):
     cargo.refresh(db)
     ingame.refresh(db)
     release.refresh(db)
+    announce.queue(db)
     for e in catalog.refresh(db) + check(db) + _upgrades(db):
         log.info("%s: %s", e["kind"], e.get("name", e.get("reason", "")))
     flush(db, apps)

@@ -354,6 +354,7 @@ class Site:
         self.costs = {}  # upgrade ship id -> (fetched at, {sku: cost})
         self.costs_lock = asyncio.Lock()
         self.upgrade_session = None  # (made at, upgrades.Session)
+        self.years = {}  # year -> (built at, the year-in-review page)
 
     def refresh(self):
         """Rebuild the page from the database. Called at start and after every store check."""
@@ -495,8 +496,11 @@ class Site:
         year = int(request.match_info.get("year") or open_year or 0)
         if not open_year or not year or year > open_year or year < yearreview.FIRST_YEAR:
             raise web.HTTPNotFound(text="The store's year in review opens on December 24.")
-        body = await asyncio.to_thread(lambda: yearreview.page(yearreview.build(self.db, year)))
-        return web.Response(text=body, content_type="text/html", headers={"Cache-Control": "public, max-age=600"})
+        # Built on this thread (the database connection belongs to it; a few ms) and kept 10 minutes.
+        hit = self.years.get(year)
+        if not hit or time.time() - hit[0] > 600:
+            hit = self.years[year] = (time.time(), yearreview.page(yearreview.build(self.db, year)))
+        return web.Response(text=hit[1], content_type="text/html", headers={"Cache-Control": "public, max-age=600"})
 
     async def terms(self, request):
         return web.Response(text=TERMS, content_type="text/html", headers={"Cache-Control": "public, max-age=3600"})

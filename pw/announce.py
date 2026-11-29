@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 from . import whatsnew
 
-STATE = "announced"  # whatsnew.NEWEST at the last post
+STATE = "announced"  # whatsnew.newest() at the last post
 EASTERN = ZoneInfo("America/New_York")
 HOURS = (9, 21)  # posts go out between 9 am and 9 pm Eastern
 SITE = "https://pledgewatch.inpints.com/whats-new"
@@ -25,11 +25,11 @@ def _count(newest):
 
 
 def pending(since, entries=None):
-    """Items added since `since` (a NEWEST value), newest first, as [(date, text)]. New items go at the top of a
+    """Items added since `since` (a whatsnew.newest() value), newest first, as [(date, text)]. New items go at the top of a
     day's list, so on the same day only the first ones are new."""
     day, seen = _count(since)
     out = []
-    for d, items in entries or whatsnew.ENTRIES:
+    for d, items in entries or whatsnew.visible():
         if d > day:
             out += [(d, t) for t in items]
         elif d == day:
@@ -46,12 +46,12 @@ def queue(db, now=None):
     the newest day's items, not every release before it. Returns the items queued."""
     now = int(now or time.time())
     row = db.execute("SELECT value FROM state WHERE key=?", (STATE,)).fetchone()
-    entries = whatsnew.ENTRIES
+    entries = whatsnew.visible()
     since = json.loads(row[0]) if row else (f"{entries[1][0]}#{len(entries[1][1])}" if len(entries) > 1 else "")
     items = pending(since)
     if not items or not daytime(now):
         return []
-    _mark(db, now, {"kind": "news", "items": items, "newest": whatsnew.NEWEST})
+    _mark(db, now, {"kind": "news", "items": items, "newest": whatsnew.newest()})
     return items
 
 
@@ -60,7 +60,7 @@ def _mark(db, now, event):
         if event:
             db.execute("INSERT INTO events (ts, kind, ship_id, data) VALUES (?, 'news', NULL, ?)", (now, json.dumps(event)))
         db.execute("INSERT INTO state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                   (STATE, json.dumps(whatsnew.NEWEST)))
+                   (STATE, json.dumps(whatsnew.newest())))
 
 
 def message(e, ts, colour, iso):

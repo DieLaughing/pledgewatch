@@ -28,6 +28,9 @@ def test_pending_items():
 
 
 def test_queue_and_post(tmp_path, monkeypatch):
+    # As on 2026-11-29, whatever today's date is: entries written ahead (Dec 24) stay out until their day.
+    monkeypatch.setattr(whatsnew, "visible", lambda today=None: [e for e in whatsnew.ENTRIES if e[0] <= "2026-11-29"])
+    monkeypatch.setattr(whatsnew, "newest", lambda today=None: f"{whatsnew.visible()[0][0]}#{len(whatsnew.visible()[0][1])}")
     db = store_db.connect(str(tmp_path / "t.db"))
     servers.save(db, "discord", "g1", "c1", "r1")
     servers.save(db, "discord", "g2", "c2", "")
@@ -35,11 +38,10 @@ def test_queue_and_post(tmp_path, monkeypatch):
     db.commit()
     assert servers.set_news(db, "discord", "g2", False) and not servers.set_news(db, "discord", "nope", False)
     first = announce.queue(db, NOON)                            # first run: only the newest day's items
-    assert first == [(whatsnew.ENTRIES[0][0], t) for t in whatsnew.ENTRIES[0][1]]
+    assert first == [(whatsnew.visible()[0][0], t) for t in whatsnew.visible()[0][1]]   # never a day written ahead
     db.execute("DELETE FROM events")
     db.commit()
     monkeypatch.setattr(whatsnew, "ENTRIES", [("2026-11-29", ["Site: new thing with `code`."])] + whatsnew.ENTRIES)
-    monkeypatch.setattr(whatsnew, "NEWEST", "2026-11-29#1")
     assert announce.queue(db, NIGHT) == []                      # 11 pm Eastern: waits for morning
     assert announce.queue(db, NOON + 86400) and announce.queue(db, NOON + 86400 + 60) == []   # once
     app = Fake("discord")

@@ -3,6 +3,11 @@ Add an entry here with each user-facing release; the header shows a dot until a 
 import html
 
 ENTRIES = [
+    ("2026-12-24", [
+        "The store's 2026 in review is up at pledgewatch.inpints.com/year: how many ships went on sale this year, the "
+        "biggest warbond savings, the best upgrade deals, the busiest week, and what Pledge Watch saw come and go since "
+        "it started watching in October.",
+    ]),
     ("2026-11-28", [
         "Bot: after each update, Pledge Watch posts what's new in your server's alert channel, like this list. It "
         "never pings anyone. Server admins can turn these posts off with `/alerts updates off`.",
@@ -81,8 +86,19 @@ ENTRIES = [
     ]),
 ]
 
-# The date plus how many items it has, so adding to today's entry shows the dot again: "2026-10-26" < "2026-10-26#8".
-NEWEST = f"{ENTRIES[0][0]}#{len(ENTRIES[0][1])}"
+def visible(today=None):
+    """The entries up to today (Eastern): one written ahead (the year in review, for Dec 24) stays off the page, out of
+    the header's dot and out of the bot's What's new post until its day."""
+    import datetime
+    from zoneinfo import ZoneInfo
+    today = today or datetime.datetime.now(ZoneInfo("America/New_York")).date().isoformat()
+    return [(d, items) for d, items in ENTRIES if d <= today]
+
+
+def newest(today=None):
+    """The date plus how many items it has, so adding to today's entry shows the dot again: "2026-10-26" < "2026-10-26#8"."""
+    v = visible(today)
+    return f"{v[0][0]}#{len(v[0][1])}" if v else ""
 
 
 def _date(d):
@@ -99,7 +115,7 @@ def _item(text):
 def page():
     sections = "".join(
         f'<h2><time datetime="{d}">{_date(d)}</time></h2><ul>' + "".join(f"<li>{_item(t)}</li>" for t in items) + "</ul>"
-        for d, items in ENTRIES)
+        for d, items in visible())
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>What's new · Pledge Watch</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><meta name="color-scheme" content="light dark">

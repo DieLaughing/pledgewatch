@@ -244,6 +244,7 @@ export function App({ data: first }) {
           <a class="navbtn" href="/whats-new" onClick={markSeen}>
             What's new{data.newest && seen < data.newest ? <span class="nd" aria-label="(new)" /> : null}
           </a>
+          {data.yearReview ? <a class="navbtn" href="/year">{data.yearReview} in review</a> : null}
           <a class="navbtn" href="/plan">Upgrade planner <span aria-hidden="true">→</span></a>
         </nav>
       </header>

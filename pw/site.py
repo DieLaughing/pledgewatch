@@ -18,7 +18,7 @@ import urllib.request
 from aiohttp import web
 
 from . import cargo as cargo_grids
-from . import release, whatsnew
+from . import release, whatsnew, yearreview
 from .catalog import STATUS, info, match_key
 from .commands import LIST_MAX, norm
 from .post import money
@@ -163,7 +163,7 @@ def build(db, now=None):
                         "was": d.get("was"), "now": d.get("now"), "limited": d.get("limited"), "url": d.get("url")})
     first = db.execute("SELECT MIN(first_seen) FROM ships").fetchone()[0]
     last_ok = db.execute("SELECT value FROM state WHERE key='last_ok'").fetchone()
-    return {"ships": out, "changes": changes, "newest": whatsnew.NEWEST, "gameVersion": version, "trackingSince": first, "checkedAt": json.loads(last_ok[0]) if last_ok
+    return {"ships": out, "changes": changes, "newest": whatsnew.newest(), "yearReview": yearreview.open_year(), "gameVersion": version, "trackingSince": first, "checkedAt": json.loads(last_ok[0]) if last_ok
             else None, "builtAt": now}
 
 
@@ -489,6 +489,15 @@ class Site:
     async def whats_new(self, request):
         return web.Response(text=whatsnew.page(), content_type="text/html", headers={"Cache-Control": "public, max-age=600"})
 
+    async def year_review(self, request):
+        """The store's year in review (pw/yearreview.py): opens on Dec 24; /year is the latest, /year/<year> any open one."""
+        open_year = yearreview.open_year()
+        year = int(request.match_info.get("year") or open_year or 0)
+        if not open_year or not year or year > open_year or year < yearreview.FIRST_YEAR:
+            raise web.HTTPNotFound(text="The store's year in review opens on December 24.")
+        body = await asyncio.to_thread(lambda: yearreview.page(yearreview.build(self.db, year)))
+        return web.Response(text=body, content_type="text/html", headers={"Cache-Control": "public, max-age=600"})
+
     async def terms(self, request):
         return web.Response(text=TERMS, content_type="text/html", headers={"Cache-Control": "public, max-age=3600"})
 
@@ -507,6 +516,8 @@ class Site:
         app.router.add_get("/privacy", self.privacy)
         app.router.add_get("/terms", self.terms)
         app.router.add_get("/whats-new", self.whats_new)
+        app.router.add_get("/year", self.year_review)
+        app.router.add_get("/year/{year:[0-9]{4}}", self.year_review)
         for name in ("favicon.svg", "favicon.ico", "apple-touch-icon.png", "frost.svg"):   # frost.svg: December decoration
             app.router.add_get(f"/{name}", self._file(name))
         app.router.add_static("/assets", os.path.join(self.dist, "assets"), append_version=False)
